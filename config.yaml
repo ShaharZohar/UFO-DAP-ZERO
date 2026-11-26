@@ -1,0 +1,52 @@
+camera:
+  source: "auto"                 # auto | csi | usb | rtsp | video
+  usb_device: "auto"             # "auto", integer index (0), or path ("/dev/video0")
+  rtsp_url: ""                   # e.g., "rtsp://192.168.1.50:8554/stream"
+  video_path: ""                 # e.g., "samples/sky_test.mp4"
+  loop_video: true
+  width: 640
+  height: 480
+  fps: 8                         # target capture FPS (5-10 recommended)
+
+detector:
+  method: "absdiff"              # absdiff | mog2
+  process_scale: 0.5             # run motion detection at 320x240 for ~4x lower CPU
+  sky_mask_bottom_pct: 20        # ignore bottom 20% of frame (trees/rooftops)
+  blur_kernel: 5                 # odd integer (Gaussian blur)
+  threshold: 25                  # pixel intensity delta threshold
+  min_brightness_delta: 15       # minimum contrast vs local background
+  min_area: 25                   # min contour area (in scaled pixels)
+  max_area: 12000                # max contour area (filters whole-frame cloud shifts)
+  persistence_frames: 3          # consecutive frames required to confirm an event
+  max_lost_frames: 4             # frames before closing an active track
+  cooldown_sec: 1.5              # minimum gap between logged events
+
+ai:
+  enabled: true
+  provider: "ollama"             # ollama | openai_compatible | gemini
+  timeout_sec: 45
+  max_queue_size: 8
+  ollama:
+    base_url: "http://<HOST_IP>:11434"  # e.g., http://192.168.1.100:11434
+    model: "gemma4:31b"          # installed local model (ensure vision-capable or pull llava)
+  cloud:
+    endpoint_url: "https://api.openai.com/v1/chat/completions"
+    api_key_env: "UFO_AI_API_KEY"
+    model: "gpt-4o-mini"         # or gemini-2.5-flash
+
+logging:
+  base_dir: "logs"
+  min_free_mb: 500               # auto-delete oldest non-anomaly events below this
+  jpeg_quality: 85
+  crop_padding_px: 24
+  sensor_hooks:
+    adsb_enabled: false
+    imu_enabled: false
+    magnetometer_enabled: false
+
+ui:
+  tui_enabled: true
+  tui_refresh_hz: 2
+  web_enabled: false             # toggleable local viewer
+  web_host: "0.0.0.0"
+  web_port: 8080

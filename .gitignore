@@ -1,0 +1,22 @@
+# Python & virtualenvs
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Captured event logs & runtime data
+logs/
+
+# Secrets, keys & local env overrides
+.env
+.env.*
+*.pem
+*.key
+*.crt
+*secret*
+*token*
+
+# macOS
+.DS_Store

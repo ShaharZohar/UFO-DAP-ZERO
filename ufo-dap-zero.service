@@ -1,0 +1,23 @@
+[Unit]
+Description=UFO-DAP-ZERO Portable Sky Anomaly & AI Logger
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/ufo-dap-zero
+ExecStart=/home/pi/ufo-dap-zero/.venv/bin/python -m ufo_dap_zero.main --config /home/pi/ufo-dap-zero/config.yaml --no-tui --web
+Restart=on-failure
+RestartSec=5
+
+# Protect 512 MB LPDDR2 RAM on M5Stack Cardputer Zero
+MemoryMax=220M
+MemoryHigh=180M
+Environment=PYTHONUNBUFFERED=1
+# Optional: set UFO_AI_API_KEY in /etc/default/ufo-dap-zero
+EnvironmentFile=-/etc/default/ufo-dap-zero
+
+[Install]
+WantedBy=multi-user.target
