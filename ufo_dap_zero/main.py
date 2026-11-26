@@ -8,7 +8,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 
@@ -18,6 +18,7 @@ from .camera import create_camera
 from .config import AppConfig, load_config
 from .storage import EventLogger
 from .ui import AppState, DashboardUI, TerminalUI, start_web_viewer
+from .ui.dashboard import get_local_ip
 from .vision import MotionTracker, SkyMotionDetector
 
 
@@ -42,23 +43,37 @@ def run_app(cfg: AppConfig, max_frames: int = 0) -> int:
     state = AppState()
     logger = EventLogger(cfg.logging)
 
-    def handle_verdict(event_dir: Path, verdict: AIVerdict) -> None:
-        logger.update_ai_verdict(event_dir, verdict)
+    def handle_verdict(
+        event_dir: Path,
+        verdict: AIVerdict,
+        nearby_flights: Optional[List[Dict[str, Any]]] = None,
+    ) -> None:
+        logger.update_ai_verdict(event_dir, verdict, nearby_flights=nearby_flights)
         tag = "ANOMALY" if verdict.is_anomaly else verdict.classification
         summary = f"{tag} ({verdict.confidence:.2f}) [{verdict.status}]"
         if verdict.is_anomaly:
             state.update(anomaly_events=state.snapshot()["anomaly_events"] + 1)
         state.update(last_verdict=summary)
 
-    ai_worker = AIWorker(cfg.ai, on_verdict=handle_verdict)
+    ai_worker = AIWorker(
+        cfg.ai,
+        on_verdict=handle_verdict,
+        location_cfg=cfg.location,
+        adsb_enabled=cfg.logging.sensor_hooks.adsb_enabled,
+    )
     ai_worker.start()
 
     camera = create_camera(cfg.camera)
     state.update(camera_name=camera.name)
 
     if cfg.ui.web_enabled:
-        start_web_viewer(Path(cfg.logging.base_dir), host=cfg.ui.web_host, port=cfg.ui.web_port)
-        state.update(web_url=f"http://<ip>:{cfg.ui.web_port}")
+        start_web_viewer(
+            Path(cfg.logging.base_dir),
+            host=cfg.ui.web_host,
+            port=cfg.ui.web_port,
+            location_cfg=cfg.location,
+        )
+        state.update(web_url=f"http://{get_local_ip()}:{cfg.ui.web_port}")
 
     detector = SkyMotionDetector(cfg.detector)
     tracker = MotionTracker(cfg.detector)

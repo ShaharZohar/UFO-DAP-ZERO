@@ -27,6 +27,26 @@ SYSTEM_PROMPT = (
 )
 
 
+def format_motion_and_flights(motion_context: Dict[str, Any]) -> str:
+    """Build concise motion + nearby ADS-B flight context for Vision AI."""
+    base = (
+        f"Motion telemetry: duration={motion_context.get('duration_sec')}s, "
+        f"velocity={motion_context.get('velocity_px_per_sec')} px/s, "
+        f"area={motion_context.get('peak_area_px2', motion_context.get('peak_area'))} px^2."
+    )
+    flights = motion_context.get("nearby_flights")
+    if flights is None:
+        return base
+    if not flights:
+        return f"{base}\nNearby ADS-B flights: None reported within radar radius."
+    lines = [
+        f"{f.get('callsign', '?')} ({f.get('distance_km', '?')}km, "
+        f"{f.get('altitude_ft', '?')}ft, {f.get('speed_kts', '?')}kt)"
+        for f in flights[:5]
+    ]
+    return f"{base}\nNearby ADS-B flights: {'; '.join(lines)}. Consider if object matches a known flight."
+
+
 @dataclass
 class AIVerdict:
     """Validated AI classification result."""

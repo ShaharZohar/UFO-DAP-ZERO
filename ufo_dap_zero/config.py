@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import yaml
 
@@ -67,6 +67,15 @@ class SensorHooksConfig:
 
 
 @dataclass
+class LocationConfig:
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    radius_km: int = 50
+    source: str = "manual"  # manual | ip | gps
+    label: str = ""
+
+
+@dataclass
 class LoggingConfig:
     base_dir: str = "logs"
     min_free_mb: int = 500
@@ -91,6 +100,7 @@ class AppConfig:
     ai: AIConfig = field(default_factory=AIConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
     ui: UIConfig = field(default_factory=UIConfig)
+    location: LocationConfig = field(default_factory=LocationConfig)
 
 
 def _merge_dataclass(cls: type, data: dict[str, Any] | None) -> Any:
@@ -131,6 +141,7 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         ai=ai_cfg,
         logging=log_cfg,
         ui=_merge_dataclass(UIConfig, raw.get("ui")),
+        location=_merge_dataclass(LocationConfig, raw.get("location")),
     )
 
 

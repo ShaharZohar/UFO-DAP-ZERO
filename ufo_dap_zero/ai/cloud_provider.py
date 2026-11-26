@@ -9,7 +9,13 @@ from typing import Any, Dict
 import requests
 
 from ..config import CloudAIConfig
-from .base import SYSTEM_PROMPT, AIVerdict, VisionProvider, parse_verdict_json
+from .base import (
+    SYSTEM_PROMPT,
+    AIVerdict,
+    VisionProvider,
+    format_motion_and_flights,
+    parse_verdict_json,
+)
 
 
 class CloudVisionProvider(VisionProvider):
@@ -45,9 +51,7 @@ class CloudVisionProvider(VisionProvider):
         crop_b64 = base64.b64encode(crop_jpeg).decode("ascii")
         full_b64 = base64.b64encode(full_jpeg).decode("ascii")
         user_text = (
-            f"Motion telemetry: duration={motion_context.get('duration_sec')}s, "
-            f"velocity={motion_context.get('velocity_px_per_sec')} px/s, "
-            f"area={motion_context.get('peak_area')} px^2. "
+            f"{format_motion_and_flights(motion_context)} "
             "Image 1 is the zoomed crop; Image 2 is the full sky frame."
         )
 

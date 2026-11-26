@@ -6,9 +6,10 @@ import queue
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional
 
-from ..config import AIConfig
+from ..config import AIConfig, LocationConfig
+from ..sensors import fetch_nearby_flights
 from .base import AIVerdict, VisionProvider, pending_verdict
 from .cloud_provider import CloudVisionProvider
 from .ollama_provider import OllamaVisionProvider
@@ -45,11 +46,15 @@ class AIWorker:
     def __init__(
         self,
         cfg: AIConfig,
-        on_verdict: Callable[[Path, AIVerdict], None],
+        on_verdict: Callable[[Path, AIVerdict, Optional[List[Dict[str, Any]]]], None],
+        location_cfg: Optional[LocationConfig] = None,
+        adsb_enabled: bool = False,
     ) -> None:
         self.cfg = cfg
         self.provider = create_provider(cfg)
         self.on_verdict = on_verdict
+        self.location_cfg = location_cfg
+        self.adsb_enabled = adsb_enabled
         self._queue: queue.Queue[Optional[AIJob]] = queue.Queue(
             maxsize=max(1, cfg.max_queue_size)
         )
@@ -89,7 +94,7 @@ class AIWorker:
                 provider="none",
             )
             self.last_verdict = verdict
-            self.on_verdict(job.event_dir, verdict)
+            self.on_verdict(job.event_dir, verdict, None)
             return True
 
         try:
@@ -101,7 +106,7 @@ class AIWorker:
                 error="AI queue full",
             )
             self.last_verdict = verdict
-            self.on_verdict(job.event_dir, verdict)
+            self.on_verdict(job.event_dir, verdict, None)
             return False
 
     def _run(self) -> None:
@@ -114,6 +119,21 @@ class AIWorker:
             if job is None:
                 self._queue.task_done()
                 break
+
+            flights_data: Optional[List[Dict[str, Any]]] = None
+            if (
+                self.adsb_enabled
+                and self.location_cfg is not None
+                and self.location_cfg.latitude is not None
+                and self.location_cfg.longitude is not None
+            ):
+                flights = fetch_nearby_flights(
+                    lat=self.location_cfg.latitude,
+                    lon=self.location_cfg.longitude,
+                    radius_km=self.location_cfg.radius_km,
+                )
+                flights_data = [f.to_dict() for f in flights]
+                job.motion_context["nearby_flights"] = flights_data
 
             try:
                 assert self.provider is not None
@@ -128,6 +148,6 @@ class AIWorker:
 
             self.last_verdict = verdict
             try:
-                self.on_verdict(job.event_dir, verdict)
+                self.on_verdict(job.event_dir, verdict, flights_data)
             finally:
                 self._queue.task_done()

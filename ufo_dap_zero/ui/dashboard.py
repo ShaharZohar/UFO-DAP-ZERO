@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import select
+import socket
 import sys
 import time
 from copy import deepcopy
@@ -14,13 +15,26 @@ from typing import Any, Callable, Dict, List, Optional
 import psutil
 from rich.console import Console
 from rich.panel import Panel
-from rich.table import Table
 
 from .. import __version__
 from ..camera import create_camera
 from ..config import AppConfig, save_config
+from ..sensors import detect_location_by_ip, fetch_nearby_flights
 from ..storage.disk_guard import get_free_mb
 from .web import start_web_viewer
+
+
+def get_local_ip() -> str:
+    """Return the primary LAN IPv4 address without making external connections."""
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(0.2)
+        sock.connect(("8.8.8.8", 80))
+        ip = sock.getsockname()[0]
+        sock.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
 
 
 def _read_key(timeout: float = 0.2) -> str:
@@ -59,10 +73,11 @@ class DashboardUI:
     """Compact menu dashboard: Connect Camera, Demo, Logs, Settings."""
 
     MENU_ITEMS = [
-        ("1", "Connect Camera"),
-        ("2", "Demo"),
-        ("3", "Logs"),
-        ("4", "Settings"),
+        ("1", "Radar"),
+        ("2", "Camera"),
+        ("3", "Demo"),
+        ("4", "Logs"),
+        ("5", "Settings"),
     ]
 
     def __init__(
@@ -102,13 +117,17 @@ class DashboardUI:
         )
 
     def _render_main(self) -> Panel:
-        lines: List[str] = []
+        if self.cfg.ui.web_enabled:
+            web_line = f"[bold green]WEB: ON[/] [cyan]{get_local_ip()}:{self.cfg.ui.web_port}[/]"
+        else:
+            web_line = "[dim]WEB: OFF[/]"
+        lines: List[str] = [web_line]
         for idx, (num, label) in enumerate(self.MENU_ITEMS):
             if idx == self.selected:
                 lines.append(f"[black on cyan] > {num}. {label:<16} [/]")
             else:
                 lines.append(f"   [bold white]{num}. {label}[/]")
-        lines.append(f"[dim]{self.camera_status} | 1-4/Enter q:Quit[/]")
+        lines.append(f"[dim]{self.camera_status} | 1-5/Enter q:Quit[/]")
         return Panel(
             "\n".join(lines),
             title=f"[bold white]UFO-DAP-ZERO v{__version__}[/]",
@@ -124,6 +143,7 @@ class DashboardUI:
                 Path(self.cfg.logging.base_dir),
                 host=self.cfg.ui.web_host,
                 port=self.cfg.ui.web_port,
+                location_cfg=self.cfg.location,
             )
             self._web_started = True
 
@@ -157,7 +177,7 @@ class DashboardUI:
                 elif key in ("DOWN", "j", "s", "."):
                     self.selected = (self.selected + 1) % len(self.MENU_ITEMS)
                     dirty = True
-                elif key in ("1", "2", "3", "4"):
+                elif key in ("1", "2", "3", "4", "5"):
                     self.selected = int(key) - 1
                     self._dispatch(self.selected, is_tty, old_termios)
                     dirty = True
@@ -174,13 +194,15 @@ class DashboardUI:
 
     def _dispatch(self, idx: int, is_tty: bool, old_termios: Any) -> None:
         if idx == 0:
-            self._action_connect_camera(is_tty, old_termios)
+            self._show_nearby_flights()
         elif idx == 1:
-            self._action_demo(is_tty, old_termios)
+            self._action_connect_camera(is_tty, old_termios)
         elif idx == 2:
-            self._action_logs()
+            self._action_demo(is_tty, old_termios)
         elif idx == 3:
-            self._action_settings()
+            self._action_logs()
+        elif idx == 4:
+            self._action_settings(is_tty, old_termios)
 
     def _action_connect_camera(self, is_tty: bool, old_termios: Any) -> None:
         self.console.clear()
@@ -423,7 +445,7 @@ class DashboardUI:
         self.console.print(Panel(body, title="[bold white]Event Detail[/]", border_style="bright_blue"))
         _read_key(30.0)
 
-    def _action_settings(self) -> None:
+    def _action_settings(self, is_tty: bool, old_termios: Any) -> None:
         sources = ["auto", "csi", "usb", "rtsp", "video"]
         idx = 0
         dirty = True
@@ -432,10 +454,17 @@ class DashboardUI:
             if dirty:
                 free_mb = get_free_mb(Path(self.cfg.logging.base_dir))
                 ram_pct = psutil.virtual_memory().percent
+                loc = self.cfg.location
+                loc_str = (
+                    f"{loc.latitude:.2f},{loc.longitude:.2f}"
+                    if loc.latitude is not None and loc.longitude is not None
+                    else "Not set"
+                )
+                adsb_tag = "ON" if self.cfg.logging.sensor_hooks.adsb_enabled else "OFF"
                 rows = [
                     ("Cam Source", self.cfg.camera.source),
                     ("AI Enabled", "ON" if self.cfg.ai.enabled else "OFF"),
-                    ("AI Model", f"{self.cfg.ai.provider}:{self.cfg.ai.ollama.model}"[:18]),
+                    ("Location/ADS-B", f"{loc_str} [{adsb_tag}]"),
                     ("Web Viewer", f"ON :{self.cfg.ui.web_port}" if self.cfg.ui.web_enabled else "OFF"),
                     ("Save Config", "Write config.yaml"),
                 ]
@@ -443,11 +472,11 @@ class DashboardUI:
                 for i, (k, v) in enumerate(rows):
                     style = "black on cyan" if i == idx else "white"
                     mark = ">" if i == idx else " "
-                    lines.append(f"[{style}]{mark} {k:<12}: {v}[/]")
-                lines.append(f"\n[dim]RAM:{ram_pct:.0f}% DiskFree:{free_mb:.0f}MB v{__version__}[/]")
-                lines.append("[dim]↑↓ Move  Enter Toggle  b Back[/]")
+                    lines.append(f"[{style}]{mark} {k:<14}: {v[:18]}[/]")
+                lines.append(f"[dim]RAM:{ram_pct:.0f}% Disk:{free_mb:.0f}MB v{__version__}[/]")
+                lines.append("[dim]↑↓ Move  Enter Select  b Back[/]")
                 self._draw(
-                    Panel("\n".join(lines), title="[bold cyan]Settings & About[/]", border_style="cyan", padding=(0, 1)),
+                    Panel("\n".join(lines), title="[bold cyan]Settings[/]", border_style="cyan", padding=(0, 1)),
                     clear_first=clear_next,
                 )
                 dirty = False
@@ -472,10 +501,220 @@ class DashboardUI:
                 elif idx == 1:
                     self.cfg.ai.enabled = not self.cfg.ai.enabled
                 elif idx == 2:
-                    os.environ.setdefault("UFO_VIEW", "1")
+                    self._action_location(is_tty, old_termios)
+                    clear_next = True
                 elif idx == 3:
                     self.cfg.ui.web_enabled = not self.cfg.ui.web_enabled
+                    if self.cfg.ui.web_enabled and not self._web_started:
+                        start_web_viewer(
+                            Path(self.cfg.logging.base_dir),
+                            host=self.cfg.ui.web_host,
+                            port=self.cfg.ui.web_port,
+                        )
+                        self._web_started = True
                 elif idx == 4:
                     save_config(self.cfg, self.config_path)
                     self.status_msg = "Saved config.yaml"
                     return
+
+    def _action_location(self, is_tty: bool, old_termios: Any) -> None:
+        idx = 0
+        dirty = True
+        clear_next = True
+        msg = ""
+        while True:
+            if dirty:
+                loc = self.cfg.location
+                coord = (
+                    f"{loc.latitude:.4f}, {loc.longitude:.4f} ({loc.source})"
+                    if loc.latitude is not None and loc.longitude is not None
+                    else "Not set"
+                )
+                adsb_on = "ON" if self.cfg.logging.sensor_hooks.adsb_enabled else "OFF"
+                opts = [
+                    "1. Auto IP Location",
+                    "2. Manual Lat,Lon",
+                    f"3. ADS-B Radar: {adsb_on}",
+                    "4. Check Flights Now",
+                ]
+                lines = [f"[cyan]Loc:[/] {coord[:30]}"]
+                for i, label in enumerate(opts):
+                    style = "black on cyan" if i == idx else "white"
+                    mark = ">" if i == idx else " "
+                    lines.append(f"[{style}]{mark} {label}[/]")
+                if msg:
+                    lines.append(f"[yellow]{msg[:34]}[/]")
+                lines.append("[dim]↑↓/Enter Select  b Back[/]")
+                self._draw(
+                    Panel("\n".join(lines), title="[bold cyan]Location & Flights[/]", border_style="cyan", padding=(0, 1)),
+                    clear_first=clear_next,
+                )
+                dirty = False
+                clear_next = False
+            key = _read_key(0.5)
+            if not key:
+                continue
+            if key.lower() in ("b", "q") or key in ("ESC", "BACK", "LEFT", ","):
+                return
+            if key in ("UP", "k", "w", ";"):
+                idx = (idx - 1) % 4
+                dirty = True
+            elif key in ("DOWN", "j", "s", "."):
+                idx = (idx + 1) % 4
+                dirty = True
+            elif key == "ENTER":
+                dirty = True
+                if idx == 0:
+                    res = detect_location_by_ip()
+                    if res is not None:
+                        self.cfg.location.latitude = res.lat
+                        self.cfg.location.longitude = res.lon
+                        self.cfg.location.source = "ip"
+                        self.cfg.location.label = res.label
+                        self.cfg.logging.sensor_hooks.adsb_enabled = True
+                        msg = f"IP: {res.label or 'OK'}"
+                    else:
+                        msg = "IP lookup failed"
+                elif idx == 1:
+                    if is_tty and old_termios is not None:
+                        import termios
+
+                        termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, old_termios)
+                    try:
+                        raw = input("Enter lat,lon: ").strip()
+                    finally:
+                        if is_tty:
+                            import tty
+
+                            tty.setcbreak(sys.stdin.fileno())
+                    clear_next = True
+                    try:
+                        parts = [float(p.strip()) for p in raw.split(",")]
+                        if len(parts) == 2 and -90 <= parts[0] <= 90 and -180 <= parts[1] <= 180:
+                            self.cfg.location.latitude = round(parts[0], 5)
+                            self.cfg.location.longitude = round(parts[1], 5)
+                            self.cfg.location.source = "manual"
+                            self.cfg.logging.sensor_hooks.adsb_enabled = True
+                            msg = "Manual coords set"
+                        else:
+                            msg = "Invalid lat,lon"
+                    except Exception:
+                        msg = "Use format: 32.08,34.78"
+                elif idx == 2:
+                    self.cfg.logging.sensor_hooks.adsb_enabled = not self.cfg.logging.sensor_hooks.adsb_enabled
+                elif idx == 3:
+                    self._show_nearby_flights()
+                    clear_next = True
+
+    def _show_flight_detail(self, f: Any) -> None:
+        pos = f"{f.lat:.3f},{f.lon:.3f}" if f.lat is not None and f.lon is not None else "?"
+        alt = f"{f.altitude_ft} ft" if f.altitude_ft is not None else "?"
+        spd = f"{f.speed_kts} kt" if f.speed_kts is not None else "?"
+        hdg = f"{f.heading_deg}°" if f.heading_deg is not None else "?"
+        body = (
+            f"[bold cyan]{f.callsign}[/] ({f.aircraft_type or 'Aircraft'})\n"
+            f"Dist: [green]{f.distance_km:.1f} km[/] @ {f.bearing_deg}°\n"
+            f"Alt : {alt}  Spd: {spd}\n"
+            f"Hdg : {hdg}  Pos: {pos}\n"
+            "[dim]Press any key to return...[/]"
+        )
+        self._draw(
+            Panel(body, title="[bold cyan]Flight Detail[/]", border_style="cyan", padding=(0, 1)),
+            clear_first=True,
+        )
+        _read_key(30.0)
+
+    def _show_nearby_flights(self) -> None:
+        loc = self.cfg.location
+        if loc.latitude is None or loc.longitude is None:
+            self._draw(
+                Panel("Detecting location via IP...", title="[bold cyan]Radar[/]", border_style="cyan"),
+                clear_first=True,
+            )
+            res = detect_location_by_ip()
+            if res is not None:
+                loc.latitude = res.lat
+                loc.longitude = res.lon
+                loc.source = "ip"
+                loc.label = res.label
+                self.cfg.logging.sensor_hooks.adsb_enabled = True
+            else:
+                self._draw(
+                    Panel(
+                        "No location set.\nSet in Settings -> Location.\n\n[dim]Press any key...[/]",
+                        title="[bold yellow]Radar[/]",
+                        border_style="yellow",
+                    ),
+                    clear_first=True,
+                )
+                _read_key(15.0)
+                return
+
+        last_fetch = 0.0
+        flights: List[Any] = []
+        sel = 0
+        dirty = True
+        clear_next = True
+
+        while True:
+            now = time.monotonic()
+            if now - last_fetch >= 5.0:
+                flights = fetch_nearby_flights(
+                    loc.latitude,
+                    loc.longitude,
+                    radius_km=loc.radius_km,
+                    limit=15,
+                    force_refresh=(last_fetch > 0),
+                )
+                last_fetch = time.monotonic()
+                if flights:
+                    sel = min(sel, len(flights) - 1)
+                else:
+                    sel = 0
+                dirty = True
+
+            if dirty:
+                if not flights:
+                    body = f"No flights within {loc.radius_km}km.\n\n[dim]r:Refresh  b:Back[/]"
+                else:
+                    start = max(0, sel - 2)
+                    window = flights[start : start + 5]
+                    lines: List[str] = []
+                    for off, f in enumerate(window):
+                        i = start + off
+                        alt = f"{f.altitude_ft // 1000}kft" if f.altitude_ft else "?ft"
+                        spd = f"{f.speed_kts}kt" if f.speed_kts else "?kt"
+                        row = f"{f.callsign[:8]:<8} {f.distance_km:4.1f}km {alt:>5} {spd:>5}"
+                        lines.append(f"[black on cyan]>{row}[/]" if i == sel else f" {row}")
+                    lines.append("[dim]↑↓ Move  Enter:Info  r:Scan  b:Back[/]")
+                    body = "\n".join(lines)
+                self._draw(
+                    Panel(
+                        body,
+                        title=f"[bold cyan]Radar ({len(flights)}/{loc.radius_km}km)[/]",
+                        border_style="cyan",
+                        padding=(0, 1),
+                    ),
+                    clear_first=clear_next,
+                )
+                dirty = False
+                clear_next = False
+
+            key = _read_key(0.5)
+            if not key:
+                continue
+            if key.lower() in ("b", "q") or key in ("ESC", "BACK", "LEFT", ","):
+                return
+            if key.lower() == "r":
+                last_fetch = 0.0
+                dirty = True
+            elif flights and key in ("UP", "k", "w", ";"):
+                sel = (sel - 1) % len(flights)
+                dirty = True
+            elif flights and key in ("DOWN", "j", "s", "."):
+                sel = (sel + 1) % len(flights)
+                dirty = True
+            elif flights and key == "ENTER":
+                self._show_flight_detail(flights[sel])
+                dirty = True
+                clear_next = True

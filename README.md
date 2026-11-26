@@ -2,6 +2,8 @@
 
 Lightweight, modular sky anomaly & AI logging application built for the **M5Stack Cardputer Zero** (Raspberry Pi CM0, 512 MB RAM, 320×170 LCD).
 
+DAP stands for Data Acquisition Platform (inspired by UFODAP — the UFO Data Acquisition Project): a system that continuously acquires camera/sensor data, detects moving aerial objects, classifies them with Vision AI, and logs structured telemetry.
+
 ## Features
 - **Pluggable Camera Layer (`CameraSource`):** CSI (`picamera2` / IMX219), USB (`V4L2`), RTSP/MJPEG, or local `.mp4` video file.
 - **Low-Overhead Sky Motion Detection:** Downscaled `absdiff` / `MOG2` + sky-mask + persistence & velocity tracking.

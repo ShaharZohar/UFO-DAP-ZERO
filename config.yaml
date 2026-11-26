@@ -50,3 +50,10 @@ ui:
   web_enabled: false             # toggleable local viewer
   web_host: "0.0.0.0"
   web_port: 8080
+
+location:
+  latitude: null                 # set manually or via IP lookup in Settings
+  longitude: null
+  radius_km: 50
+  source: "manual"               # manual | ip | gps
+  label: ""

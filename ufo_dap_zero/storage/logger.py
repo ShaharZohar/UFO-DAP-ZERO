@@ -6,7 +6,7 @@ import json
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -116,8 +116,13 @@ class EventLogger:
         event_dir, _, _, _ = self.save_event(dummy, camera_source=camera_source)
         return event_dir
 
-    def update_ai_verdict(self, event_dir: Path, verdict: AIVerdict) -> None:
-        """Thread-safe update of ai_verdict inside metadata.json."""
+    def update_ai_verdict(
+        self,
+        event_dir: Path,
+        verdict: AIVerdict,
+        nearby_flights: Optional[List[Dict[str, Any]]] = None,
+    ) -> None:
+        """Thread-safe update of ai_verdict (and optional ADS-B flights) in metadata.json."""
         meta_path = event_dir / "metadata.json"
         if not meta_path.exists():
             return
@@ -127,6 +132,12 @@ class EventLogger:
             except Exception:
                 data = {}
             data["ai_verdict"] = verdict.to_dict()
+            if nearby_flights is not None:
+                sensors = data.setdefault("sensors", {})
+                adsb = sensors.setdefault("adsb", {})
+                adsb["enabled"] = True
+                adsb["nearest_aircraft"] = nearby_flights[0] if nearby_flights else None
+                adsb["nearby_flights"] = nearby_flights
             self._write_metadata(event_dir, data)
 
     def _write_metadata(self, event_dir: Path, data: Dict[str, Any]) -> None:
