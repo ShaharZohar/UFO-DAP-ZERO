@@ -29,6 +29,20 @@ class TestAISchema(unittest.TestCase):
         self.assertEqual(v.status, "pending_ai")
         self.assertFalse(v.is_anomaly)
 
+    def test_invalid_json_and_non_object_raise(self) -> None:
+        with self.assertRaises(ValueError):
+            parse_verdict_json("not json at all")
+        with self.assertRaises(ValueError):
+            parse_verdict_json("[1, 2, 3]")
+
+    def test_string_anomaly_empty_description_and_negative_confidence(self) -> None:
+        raw = '{"classification": "bird", "confidence": -0.5, "description": "", "is_anomaly": "yes"}'
+        v = parse_verdict_json(raw, provider="test")
+        self.assertEqual(v.confidence, 0.0)
+        self.assertEqual(v.description, "Detected bird")
+        self.assertTrue(v.is_anomaly)
+        self.assertEqual(v.to_dict()["provider"], "test")
+
 
 if __name__ == "__main__":
     unittest.main()

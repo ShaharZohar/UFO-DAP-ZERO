@@ -40,6 +40,26 @@ class TestMotionTracker(unittest.TestCase):
         self.assertAlmostEqual(ev.velocity_px_per_sec, 20.0, places=1)
         self.assertEqual(ev.peak_bbox, (140, 100, 20, 20))
 
+    def test_flush_cooldown_and_short_track_discarded(self) -> None:
+        cfg = DetectorConfig(persistence_frames=2, max_lost_frames=2, cooldown_sec=10.0)
+        tracker = MotionTracker(cfg, max_match_dist_px=30.0)
+        frame = np.zeros((240, 320, 3), dtype=np.uint8)
+
+        # Short 1-frame track should not emit on flush
+        d_short = Detection(bbox=(10, 10, 10, 10), centroid=(15.0, 15.0), area=100.0, brightness_delta=50.0)
+        tracker.update([d_short], frame, timestamp=100.0)
+        self.assertEqual(tracker.active_track_count, 1)
+        self.assertEqual(tracker.flush(), [])
+        self.assertEqual(tracker.active_track_count, 0)
+
+        # Persistent track emitted on flush
+        for i in range(2):
+            d = Detection(bbox=(50 + i * 5, 50, 10, 10), centroid=(55.0 + i * 5, 55.0), area=100.0, brightness_delta=50.0)
+            tracker.update([d], frame, timestamp=200.0 + i)
+        flushed = tracker.flush()
+        self.assertEqual(len(flushed), 1)
+        self.assertEqual(flushed[0].frame_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

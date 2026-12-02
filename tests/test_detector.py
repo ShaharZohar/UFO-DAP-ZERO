@@ -38,6 +38,30 @@ class TestSkyMotionDetector(unittest.TestCase):
         _, cy = dets[0].centroid
         self.assertLess(cy, 360)
 
+    def test_mog2_method_reset_and_area_filter(self) -> None:
+        cfg = DetectorConfig(
+            method="mog2",
+            process_scale=1.0,
+            sky_mask_bottom_pct=0,
+            blur_kernel=4,  # even kernel should be adjusted to odd
+            threshold=20,
+            min_brightness_delta=10,
+            min_area=50,
+            max_area=2000,
+        )
+        detector = SkyMotionDetector(cfg)
+        bg = np.full((120, 160, 3), 30, dtype=np.uint8)
+        detector.detect(bg)
+        detector.detect(bg)
+
+        frame = bg.copy()
+        frame[20:40, 40:60] = 220  # 20x20 = 400 area -> within [50, 2000]
+        dets = detector.detect(frame)
+        self.assertEqual(len(dets), 1)
+
+        detector.reset()
+        self.assertIsNone(detector._bg_float)
+
 
 if __name__ == "__main__":
     unittest.main()

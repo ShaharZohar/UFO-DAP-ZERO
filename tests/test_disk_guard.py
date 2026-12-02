@@ -34,6 +34,19 @@ class TestDiskGuard(unittest.TestCase):
             self.assertTrue(old_anom.exists())
             self.assertTrue(new_norm.exists())
 
+    def test_disabled_or_sufficient_space_and_corrupt_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            self.assertEqual(enforce_disk_guard(base, min_free_mb=0, simulated_free_mb=1.0), [])
+            self.assertEqual(enforce_disk_guard(base, min_free_mb=100, simulated_free_mb=200.0), [])
+
+            corrupt_ev = base / "2026-11-24" / "event_010000_bad"
+            corrupt_ev.mkdir(parents=True)
+            (corrupt_ev / "metadata.json").write_text("{bad", encoding="utf-8")
+            deleted = enforce_disk_guard(base, min_free_mb=100, simulated_free_mb=50.0)
+            self.assertEqual(deleted, [corrupt_ev])
+            self.assertFalse(corrupt_ev.parent.exists())  # empty date dir cleaned up
+
 
 if __name__ == "__main__":
     unittest.main()
