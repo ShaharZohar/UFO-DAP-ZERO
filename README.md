@@ -40,3 +40,13 @@ Run with an attached USB webcam:
 ```bash
 .venv/bin/python -m unittest discover -s tests -v
 ```
+
+## Disclaimer
+UFO-DAP-ZERO is an experimental, hobbyist sky-monitoring and data acquisition project provided **for educational and informational purposes only**.
+
+- **No Warranty:** This software is provided "as is", without warranty of any kind. AI classifications, motion detections, and ADS-B flight correlations may be inaccurate, incomplete, or delayed, and should not be relied upon for aviation safety, navigation, surveillance, or critical decision-making.
+- **Third-Party Data & APIs:** Nearby flight data relies on public third-party feeds (`adsb.lol`, OpenSky Network) and IP geolocation services, whose availability and accuracy are outside this project's control.
+- **Compliance & Privacy:** Users are solely responsible for ensuring that camera placement, recording, and network usage comply with all applicable local laws, privacy regulations, and airspace/property rules.
+
+## License
+Licensed under the [MIT License](LICENSE) — Copyright (c) 2026 Shahar Zohar.
