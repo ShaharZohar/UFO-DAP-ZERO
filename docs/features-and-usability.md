@@ -2,6 +2,8 @@
 
 ## 1. Interactive 320×170 TUI Dashboard
 
+![UFO-DAP-ZERO 320x170 TUI Dashboard](screenshots/tui-dashboard.png)
+
 Designed specifically for the Cardputer Zero's 320×170 LCD and SSH sessions, the main dashboard displays the Web UI status at the top (`WEB: ON <ip>:<port>` or `WEB: OFF`) and 5 menu items:
 
 ### Navigation Keys
@@ -82,6 +84,10 @@ When an event is logged, `EventLogger` saves `full_frame.jpg`, `crop.jpg`, and `
 ---
 
 ## 5. Web UI & Live Flight Radar
+
+![UFO-DAP-ZERO Web UI Dashboard](screenshots/web-dashboard.png)
+
+![UFO-DAP-ZERO Standalone Web Flight Radar](screenshots/web-radar.png)
 
 When `--web` or `ui.web_enabled: true` is active, a lightweight Flask server runs on port `8080`:
 - **`/`** — Side-by-side HTML5 Canvas PPI flight radar (auto-polling `/api/flights` every 5s) + grid of captured event cards with `crop.jpg`, `full_frame.jpg`, AI badges, and expandable `metadata.json`.

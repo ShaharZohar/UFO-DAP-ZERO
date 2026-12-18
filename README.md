@@ -4,6 +4,17 @@ Lightweight, modular sky anomaly & AI logging application built for the **M5Stac
 
 **DAP** stands for **Data Acquisition Platform** (inspired by UFODAP — the *UFO Data Acquisition Project*): a system that continuously acquires camera/sensor data, detects moving aerial objects, correlates nearby ADS-B flights, classifies events with Vision AI, and logs structured telemetry.
 
+## Screenshots
+
+### Side-by-Side Web UI (Live PPI Flight Radar & Captured Events)
+![UFO-DAP-ZERO Web UI Dashboard](docs/screenshots/web-dashboard.png)
+
+### 320×170 Interactive TUI Dashboard (Main Menu, Live ADS-B Radar & Live Sky Capture)
+![UFO-DAP-ZERO 320x170 TUI Dashboard](docs/screenshots/tui-dashboard.png)
+
+### Standalone Web Flight Radar (`/radar`)
+![UFO-DAP-ZERO Standalone Web Flight Radar](docs/screenshots/web-radar.png)
+
 ## Features
 - **320×170 Interactive TUI Dashboard:**
   - Displays live Web UI status and address (`WEB: ON <ip>:<port>` / `OFF`) at the top.
